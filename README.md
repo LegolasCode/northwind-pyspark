@@ -2,26 +2,22 @@
 
 ## 1. Project Overview
 
-Proyek ini merupakan implementasi proses **Extract, Transform, Load (ETL)** menggunakan Apache PySpark untuk membangun Data Warehouse berdasarkan database Northwind.
+Proyek ini mengimplementasikan proses **Extract, Transform, Load (ETL)** menggunakan Python dan Apache PySpark untuk membangun Data Warehouse berdasarkan database operasional Northwind.
 
-Tujuan utama proyek adalah mengekstraksi data dari database sumber Northwind, menyimpannya ke dalam staging database, melakukan pemeriksaan kualitas data, membersihkan dan mentransformasikan data, kemudian memuat hasilnya ke dalam Data Warehouse berbasis Oracle Database.
+Data diekstraksi dari database sumber Northwind ke Oracle Staging Schema, diperiksa kualitasnya, dibersihkan dan ditransformasikan menjadi curated dataset berformat Parquet, kemudian dimuat ke Oracle Data Warehouse. Tahap akhir melakukan validasi struktur, kualitas, grain, dan integritas data warehouse.
 
-Data Warehouse dirancang menggunakan pendekatan **Dimensional Modeling dengan Star Schema**, yang terdiri dari enam dimension tables dan satu fact table.
-
-Proyek ini juga mencakup proses Data Quality Check (DQC) dan Data Warehouse Validation untuk memastikan data yang dimuat memenuhi aturan kualitas, konsistensi, integritas referensial, dan grain yang telah ditentukan.
+Data Warehouse menggunakan pendekatan **dimensional modeling dengan Star Schema**, yang terdiri dari enam dimension tables dan satu fact table.
 
 ### Project Objectives
 
-- Mengimplementasikan proses ETL menggunakan Apache PySpark.
-- Mengekstraksi data dari database Northwind.
-- Membangun staging database sebagai tempat penyimpanan data hasil ekstraksi.
-- Melakukan Data Quality Check terhadap data staging.
-- Melakukan data cleaning dan transformation menggunakan PySpark.
-- Merancang dan membangun Data Warehouse menggunakan Star Schema.
-- Mengimplementasikan surrogate key pada dimension tables.
-- Membentuk fact table melalui proses lookup dimension keys.
-- Melakukan validasi kualitas dan integritas Data Warehouse.
-- Menyediakan dataset terstruktur yang siap digunakan untuk kebutuhan analisis dan Business Intelligence.
+- Mengimplementasikan pipeline ETL menggunakan PySpark.
+- Memisahkan penyimpanan data staging, curated, dan Data Warehouse.
+- Memeriksa kualitas data sebelum transformasi.
+- Membersihkan dan menstandarkan data menggunakan PySpark.
+- Membentuk dimension dan fact tables dengan surrogate keys.
+- Menerapkan validasi pasca-loading.
+- Menyediakan proses eksekusi terpusat melalui satu pipeline runner.
+- Menggunakan logging terpusat untuk memudahkan pemantauan dan troubleshooting.
 
 ---
 
@@ -29,454 +25,651 @@ Proyek ini juga mencakup proses Data Quality Check (DQC) dan Data Warehouse Vali
 
 | Technology | Purpose |
 |---|---|
-| Python 3.11 | Programming language |
-| Apache Spark 3.5.6 | Distributed data processing |
-| PySpark | ETL and data transformation |
-| Jupyter Notebook | ETL development and execution |
-| Oracle Database | Staging and Data Warehouse storage |
-| Oracle JDBC Driver (ojdbc11) | Database connectivity |
-| SQL Developer | Database administration and SQL execution |
-| Parquet | Curated data storage |
-| python-dotenv | Environment configuration |
+| Python 3.11 | Bahasa pemrograman |
+| Apache Spark 3.5.6 / PySpark | Pemrosesan dan transformasi data |
+| Oracle Database | Staging dan Data Warehouse |
+| Oracle JDBC Driver (`ojdbc11.jar`) | Koneksi Spark ke Oracle |
+| Jupyter Notebook | Eksplorasi, pengembangan, dan pengujian ETL |
+| Parquet | Penyimpanan curated dataset |
+| `python-dotenv` | Pengelolaan konfigurasi melalui environment variables |
+| pandas dan openpyxl | Ekspor laporan Data Quality Check ke Excel |
+| SQL Developer | Administrasi dan pemeriksaan Oracle Database |
+| Windows Task Scheduler | Opsi penjadwalan pipeline di lingkungan Windows |
+
+Versi Python dan PySpark di atas merupakan versi lingkungan proyek saat dokumentasi ini diperbarui.
 
 ---
 
-## 3. Data Architecture
+## 3. Architecture
 
-Proyek ini menggunakan arsitektur ETL bertahap yang memisahkan proses ekstraksi, staging, data cleaning, transformation, loading, dan validation.
+Pipeline memisahkan data ke dalam tiga lapisan penyimpanan utama:
+
+1. **Staging** — salinan data hasil ekstraksi dari sumber.
+2. **Curated** — data yang telah dibersihkan dan disimpan sebagai Parquet.
+3. **Data Warehouse** — tabel dimensi dan fakta untuk kebutuhan analitik.
 
 ### High-Level ETL Architecture
 
 ```text
-              NORTHWIND DATABASE
-                      |
-                      |
-                 EXTRACTION
-                      |
-                      v
-             ORACLE STAGING
-                MG_STAGING
-                      |
-                      |
-              DATA QUALITY CHECK
-                      |
-                      v
-              DATA TRANSFORMATION
-                  PySpark
-                      |
-                      |
-               DATA CLEANING
-                      |
-                      v
-               CURATED DATA
-                  Parquet
-                      |
-                      |
-             DIMENSION TRANSFORMATION
-                      |
-                      v
-              DIMENSION TABLES
-                Oracle Database
-                      |
-                      |
-                FACT TRANSFORMATION
-                      |
-                DIMENSION LOOKUP
-                      |
-                      v
-                 FACT TABLE
-                      |
-                      |
-            DATA WAREHOUSE VALIDATION
-                      |
-                      v
-             MG_DATAWAREHOUSE
+                  NORTHWIND DATABASE
+                          |
+                          v
+                      EXTRACTION
+                          |
+                          v
+                 ORACLE STAGING SCHEMA
+                      MG_STAGING
+                          |
+                          v
+                 STAGING DATA QUALITY
+                          |
+                          v
+                DATA TRANSFORMATION
+                       PySpark
+                          |
+                    Cleaning / Trim
+                          |
+                          v
+                 CURATED DATA (PARQUET)
+                          |
+                 +--------+--------+
+                 |                 |
+                 v                 v
+          DIMENSION ETL         FACT ETL
+                 |                 |
+                 v                 |  Dimension lookup
+           DIMENSION TABLES <------+
+                 |                 |
+                 +--------+--------+
+                          |
+                          v
+                 ORACLE DATA WAREHOUSE
+                   MG_DATAWAREHOUSE
+                          |
+                          v
+               DATA WAREHOUSE VALIDATION
+                          |
+                          v
+                VALIDATED ANALYTICAL DATA
 ```
 
-### Database Architecture
+### Database schemas
 
-Proyek menggunakan dua schema Oracle yang memiliki tanggung jawab berbeda.
-
-| Schema | Responsibility |
+| Schema | Fungsi |
 |---|---|
-| MG_STAGING | Menyimpan data hasil ekstraksi dari database Northwind sebelum proses transformasi. |
-| MG_DATAWAREHOUSE | Menyimpan dimension tables dan fact table yang telah melalui proses ETL. |
+| `MG_STAGING` | Menyimpan data hasil ekstraksi dari database Northwind. |
+| `MG_DATAWAREHOUSE` | Menyimpan enam dimension tables dan satu fact table hasil transformasi. |
 
-Pemisahan schema bertujuan menjaga agar data staging dan Data Warehouse tidak tercampur.
+Staging dan Data Warehouse dipisahkan agar data sumber hasil ekstraksi tidak tercampur dengan struktur analitik.
 
 ---
 
-## 4. Source Database
+## 4. Source Data
 
-Database sumber yang digunakan adalah **Northwind Database**, yang berisi data operasional perusahaan perdagangan.
+Sumber data adalah database Northwind. Delapan tabel digunakan dalam proses ETL.
 
-Tabel sumber yang digunakan dalam proses ETL meliputi:
-
-| Source Table | Description |
+| Source table | Keterangan |
 |---|---|
-| CATEGORIES | Informasi kategori produk. |
-| CUSTOMERS | Informasi pelanggan. |
-| EMPLOYEES | Informasi karyawan. |
-| ORDERS | Informasi transaksi pemesanan. |
-| ORDER_DETAILS | Detail produk dalam setiap pesanan. |
-| PRODUCTS | Informasi produk. |
-| SHIPPERS | Informasi perusahaan pengiriman. |
-| SUPPLIERS | Informasi pemasok produk. |
+| `CATEGORIES` | Kategori produk |
+| `CUSTOMERS` | Data pelanggan |
+| `EMPLOYEES` | Data karyawan |
+| `ORDERS` | Header transaksi pemesanan |
+| `ORDER_DETAILS` | Detail produk pada setiap transaksi |
+| `PRODUCTS` | Data produk |
+| `SHIPPERS` | Perusahaan pengiriman |
+| `SUPPLIERS` | Pemasok produk |
+
+Tabel staging yang digunakan pada implementasi PySpark memakai prefix `STG_SPARK_`, yaitu:
+
+- `STG_SPARK_CATEGORIES`
+- `STG_SPARK_CUSTOMERS`
+- `STG_SPARK_EMPLOYEES`
+- `STG_SPARK_ORDERS`
+- `STG_SPARK_ORDER_DETAILS`
+- `STG_SPARK_PRODUCTS`
+- `STG_SPARK_SHIPPERS`
+- `STG_SPARK_SUPPLIERS`
+
+---
 
 ## 5. ETL Process
 
-Proses ETL dibagi menjadi beberapa tahapan agar setiap aktivitas dapat dikembangkan, diuji, dan divalidasi secara terpisah.
+### 5.1 Extraction to Staging
 
-### 5.1 Data Extraction
+**Module:** `src.extraction.extract_to_staging`
 
-Tahap pertama adalah mengekstraksi data dari database Northwind dan memindahkannya ke Oracle staging schema.
+Modul extraction membaca delapan tabel sumber Northwind dan memuatnya ke Oracle schema `MG_STAGING`.
 
-**Source:** Northwind Database
+Tujuan tahap ini adalah menyediakan salinan data sumber di staging agar pemeriksaan kualitas dan transformasi dapat dilakukan tanpa mengubah database sumber.
 
-**Destination:** Oracle `MG_STAGING`
+Mode pemuatan extraction mengikuti implementasi Full Refresh proyek. Karena itu, menjalankan ulang pipeline akan mengulangi proses extraction dari awal, bukan melanjutkan dari tahap terakhir yang gagal.
 
-Tabel staging yang digunakan:
+### 5.2 Staging Data Quality Check (DQC)
 
-- STG_CATEGORIES
-- STG_CUSTOMERS
-- STG_EMPLOYEES
-- STG_ORDERS
-- STG_ORDER_DETAILS
-- STG_PRODUCTS
-- STG_SHIPPERS
-- STG_SUPPLIERS
+**Module:** `src.quality.data_quality`
 
-Tahap ini bertujuan menyediakan salinan data sumber untuk proses selanjutnya tanpa melakukan transformasi bisnis yang kompleks.
+DQC memeriksa data yang berada di Oracle staging sebelum data masuk ke tahap cleaning dan transformation.
 
-### 5.2 Staging Data Quality Check
+Jenis pemeriksaan yang diimplementasikan meliputi:
 
-Setelah ekstraksi selesai, dilakukan pemeriksaan kualitas data pada staging tables.
+- Null check pada kolom yang diwajibkan.
+- Duplicate check berdasarkan primary key atau business key.
+- Whitespace check pada kolom teks.
+- Referential integrity check untuk relasi antar tabel.
+- Business rule check, misalnya harga dan freight tidak negatif, quantity harus positif, dan discount berada pada rentang yang valid.
 
-Pemeriksaan mencakup:
+DQC menghasilkan ringkasan pemeriksaan dan daftar isu. Laporan diekspor ke:
 
-- Pemeriksaan jumlah record.
-- Pemeriksaan nilai NULL.
-- Pemeriksaan duplicate records.
-- Pemeriksaan primary key dan business key.
-- Pemeriksaan konsistensi tipe data.
-- Pemeriksaan whitespace pada kolom teks.
-- Pemeriksaan validitas nilai atribut.
+```text
+data/data_quality/Northwind_DQC_Report.xlsx
+```
 
-Dari hasil tersebut ditemukan 23 isu kualitas data.
+Workbook laporan memuat ringkasan dan detail hasil pemeriksaan, termasuk isu pada record yang teridentifikasi oleh proses DQC.
 
-Salah satu temuan adalah adanya whitespace pada beberapa kolom teks di tabel CUSTOMERS, ORDERS, dan SUPPLIERS.
+Temuan whitespace pada beberapa kolom `CUSTOMERS`, `ORDERS`, dan `SUPPLIERS` ditangani pada tahap cleaning. Pemeriksaan DQC tidak dengan sendirinya mengubah data staging.
 
-Temuan tersebut ditangani pada proses data cleaning menggunakan PySpark.
-
-Penting: hasil pemeriksaan staging tidak berarti seluruh data harus dihapus atau diperbaiki langsung pada database sumber. Penanganan dilakukan pada tahapan transformasi agar data sumber tetap terjaga.
+**Catatan operasional:** tutup file Excel laporan sebelum menjalankan ulang DQC apabila file tersebut sedang terbuka. Windows dapat mengunci workbook sehingga proses ekspor tidak dapat menimpanya.
 
 ### 5.3 Data Transformation and Cleaning
 
-Tahap transformation menggunakan PySpark untuk membaca data dari Oracle staging, melakukan pembersihan, dan menghasilkan curated dataset dalam format Parquet.
+**Module:** `src.transformation.data_transformation`
 
-Aktivitas cleaning meliputi:
+Tahap ini membaca tabel staging menggunakan PySpark, melakukan cleaning, dan menyimpan hasilnya sebagai curated dataset berformat Parquet.
 
-- Menghapus whitespace di awal dan akhir nilai string menggunakan fungsi `trim`.
-- Menstandarkan nilai teks sesuai kebutuhan transformasi.
-- Menyiapkan struktur DataFrame untuk proses pembentukan dimension dan fact tables.
-- Memastikan tipe data sesuai dengan kebutuhan Data Warehouse.
+Aktivitas utamanya meliputi:
 
-Curated dataset menjadi sumber utama untuk proses transformasi dimensi dan fakta.
+- Membersihkan whitespace di awal dan akhir nilai string menggunakan `trim`.
+- Menyiapkan representasi data yang konsisten untuk transformasi dimensi dan fakta.
+- Menyesuaikan struktur dan tipe data sesuai kebutuhan Data Warehouse.
+- Menulis hasil transformasi ke direktori curated.
 
-**Output:** Curated Parquet Dataset.
+Lokasi curated dataset:
+
+```text
+data/curated/northwind/
+```
+
+Curated Parquet merupakan **sumber utama** untuk proses transformasi dimension dan fact. Dengan demikian, modul-modul setelah tahap ini tidak perlu membaca ulang tabel staging untuk membentuk tabel Data Warehouse.
 
 ### 5.4 Dimension Transformation and Loading
 
-Tahap ini membentuk enam dimension tables berdasarkan data curated.
+**Module:** `src.dimension.transform_dimension`
 
-Dimension tables yang dibangun:
+Modul ini membaca curated dataset dan membentuk enam dimension tables di schema `MG_DATAWAREHOUSE`.
 
-| Dimension Table | Business Key | Surrogate Key |
+| Dimension table | Business key | Surrogate key |
 |---|---|---|
-| D_SPARK_CUSTOMER | CUSTOMER_ID | CUSTOMER_SK |
-| D_SPARK_PRODUCT | PRODUCT_ID | PRODUCT_SK |
-| D_SPARK_EMPLOYEE | EMPLOYEE_ID | EMPLOYEE_SK |
-| D_SPARK_SUPPLIER | SUPPLIER_ID | SUPPLIER_SK |
-| D_SPARK_SHIPPER | SHIPPER_ID | SHIPPER_SK |
-| D_SPARK_DATE | FULL_DATE | DATE_SK |
+| `D_SPARK_CUSTOMER` | `CUSTOMER_ID` | `CUSTOMER_SK` |
+| `D_SPARK_PRODUCT` | `PRODUCT_ID` | `PRODUCT_SK` |
+| `D_SPARK_EMPLOYEE` | `EMPLOYEE_ID` | `EMPLOYEE_SK` |
+| `D_SPARK_SUPPLIER` | `SUPPLIER_ID` | `SUPPLIER_SK` |
+| `D_SPARK_SHIPPER` | `SHIPPER_ID` | `SHIPPER_SK` |
+| `D_SPARK_DATE` | `FULL_DATE` | `DATE_SK` |
 
-Karakteristik implementasi:
+Karakteristik desain:
 
-- Menggunakan surrogate key untuk mengidentifikasi setiap record dimensi.
-- Menggunakan business key dari database sumber sebagai identitas bisnis.
-- Menerapkan pendekatan Slowly Changing Dimension Type 1 (SCD Type 1).
-- Menambahkan atribut kategori ke dalam product dimension (denormalisasi).
-- Menggunakan format `YYYYMMDD` sebagai DATE_SK pada date dimension.
+- Business key berasal dari identitas data sumber.
+- Surrogate key digunakan sebagai key internal Data Warehouse.
+- Menggunakan pendekatan **Slowly Changing Dimension Type 1 (SCD Type 1)**.
+- Atribut kategori produk disimpan pada product dimension (denormalisasi); tidak dibuat category dimension tersendiri.
+- `DATE_SK` menggunakan format `YYYYMMDD`.
+- Date dimension mendukung beberapa peran tanggal pada fact table (*role-playing dimension*).
 
-**SCD Type 1** digunakan karena perubahan atribut dimensi akan memperbarui nilai sebelumnya tanpa mempertahankan histori perubahan.
+SCD Type 1 berarti perubahan atribut dimensi memperbarui nilai yang tersimpan dan tidak mempertahankan histori nilai sebelumnya.
 
 ### 5.5 Fact Transformation and Loading
 
-Fact table dibangun berdasarkan data transaksi ORDERS dan ORDER_DETAILS dengan tambahan informasi produk.
+**Module:** `src.fact.transform_fact`
 
-Fact table yang digunakan:
+Fact table yang dibentuk adalah:
 
-`FT_SPARK_ORDER_DETAIL`
+```text
+MG_DATAWAREHOUSE.FT_SPARK_ORDER_DETAIL
+```
 
-**Fact Grain:**
+Fact dibentuk menggunakan curated data dari `ORDERS`, `ORDER_DETAILS`, dan `PRODUCTS`. Modul juga membaca dimension tables dari Oracle untuk memperoleh surrogate keys.
 
-Satu record fact merepresentasikan satu detail produk dalam satu transaksi pemesanan.
+**Fact grain:** satu record merepresentasikan satu baris detail produk dalam satu order.
 
-Natural key sumber yang digunakan adalah kombinasi:
+Natural key sumber untuk mengidentifikasi detail transaksi adalah kombinasi:
 
-`ORDER_ID + PRODUCT_ID`
+```text
+ORDER_ID + PRODUCT_ID
+```
 
-Kombinasi tersebut digunakan untuk mengidentifikasi satu baris detail transaksi dari sumber. Pada fact table, PRODUCT_ID direpresentasikan melalui PRODUCT_SK.
+Di dalam fact table, `PRODUCT_ID` direpresentasikan dengan `PRODUCT_SK`.
 
-### Fact Table Structure
+#### Fact table columns
 
-| Column | Description |
+| Column | Keterangan |
 |---|---|
-| ORDER_ID | Degenerate dimension yang menyimpan identitas transaksi. |
-| CUSTOMER_SK | Foreign key ke customer dimension. |
-| PRODUCT_SK | Foreign key ke product dimension. |
-| EMPLOYEE_SK | Foreign key ke employee dimension. |
-| SHIPPER_SK | Foreign key ke shipper dimension. |
-| ORDER_DATE_SK | Foreign key ke date dimension untuk tanggal pemesanan. |
-| REQUIRED_DATE_SK | Foreign key ke date dimension untuk tanggal yang diminta. |
-| SHIPPED_DATE_SK | Foreign key ke date dimension untuk tanggal pengiriman. |
-| UNIT_PRICE | Harga satuan produk. |
-| QUANTITY | Jumlah produk yang dipesan. |
-| DISCOUNT | Persentase diskon. |
-| EXTRACT_DATE_SK | Foreign key ke date dimension untuk tanggal ekstraksi. |
-| SUPPLIER_SK | Foreign key ke supplier dimension. |
-| QUANTITY_PER_UNIT | Informasi kuantitas atau kemasan per unit produk dari sumber. |
+| `ORDER_ID` | Degenerate dimension / identitas order |
+| `CUSTOMER_SK` | Key ke customer dimension |
+| `PRODUCT_SK` | Key ke product dimension |
+| `EMPLOYEE_SK` | Key ke employee dimension |
+| `SHIPPER_SK` | Key ke shipper dimension |
+| `ORDER_DATE_SK` | Key tanggal order |
+| `REQUIRED_DATE_SK` | Key tanggal yang diminta |
+| `SHIPPED_DATE_SK` | Key tanggal pengiriman |
+| `UNIT_PRICE` | Harga satuan |
+| `QUANTITY` | Jumlah produk |
+| `DISCOUNT` | Rasio diskon |
+| `EXTRACT_DATE_SK` | Key tanggal ekstraksi |
+| `SUPPLIER_SK` | Key ke supplier dimension |
+| `QUANTITY_PER_UNIT` | Deskripsi kuantitas/kemasan per unit dari data produk |
 
-### Fact Measurements
+#### Dimension lookup
 
-Measures yang digunakan:
+Sebelum loading, modul melakukan lookup untuk memperoleh `CUSTOMER_SK`, `PRODUCT_SK`, `EMPLOYEE_SK`, `SHIPPER_SK`, `SUPPLIER_SK`, serta date keys.
 
-- UNIT_PRICE
-- QUANTITY
-- DISCOUNT
+`SHIPPER_SK`, `REQUIRED_DATE_SK`, dan `SHIPPED_DATE_SK` dapat bernilai NULL sesuai kondisi data sumber. Key wajib lainnya harus tersedia.
 
-Perlu diperhatikan bahwa DISCOUNT merupakan nilai rasio diskon, sedangkan QUANTITY_PER_UNIT merupakan atribut deskriptif berbentuk teks dan bukan measure numerik yang dapat dijumlahkan.
+`QUANTITY_PER_UNIT` merupakan atribut deskriptif berbentuk teks, bukan measure numerik yang dapat dijumlahkan.
 
-### Surrogate Key Lookup
+#### Measures
 
-Sebelum fact table dimuat, PySpark melakukan lookup terhadap dimension tables untuk mendapatkan surrogate keys.
+- `UNIT_PRICE`
+- `QUANTITY`
+- `DISCOUNT`
 
-Proses lookup dilakukan untuk CUSTOMER_SK, PRODUCT_SK, EMPLOYEE_SK, SHIPPER_SK, ORDER_DATE_SK, REQUIRED_DATE_SK, SHIPPED_DATE_SK, EXTRACT_DATE_SK, dan SUPPLIER_SK.
+Contoh metrik turunan untuk analisis:
 
-Beberapa foreign key dapat bernilai NULL sesuai karakteristik data sumber, seperti SHIPPER_SK, REQUIRED_DATE_SK, dan SHIPPED_DATE_SK.
+```text
+Gross Sales   = UNIT_PRICE * QUANTITY
+Total Discount = UNIT_PRICE * QUANTITY * DISCOUNT
+Net Sales     = UNIT_PRICE * QUANTITY * (1 - DISCOUNT)
+```
+
+Perhitungan tersebut belum memperhitungkan pajak maupun biaya pengiriman.
+
+### 5.6 Data Warehouse Validation
+
+**Module:** `src.validation.datawarehouse_validation`
+
+Tahap validasi membaca tujuh tabel Data Warehouse dan memeriksa kesesuaian hasil loading terhadap desain yang ditetapkan.
+
+Validasi mencakup:
+
+1. Koneksi dan ketersediaan tabel.
+2. Struktur tabel dan jumlah record.
+3. Null dan duplikasi surrogate key pada dimension tables.
+4. Null pada kolom fact yang diwajibkan.
+5. Keunikan grain fact berdasarkan `ORDER_ID` dan `PRODUCT_SK`.
+6. Referential integrity antara fact dan dimension tables.
+7. Kesesuaian `DATE_SK` dengan `FULL_DATE`.
+8. Validitas measure, termasuk harga, quantity, dan discount.
+9. Konsistensi relasi produk dan supplier.
+10. Preview agregasi fact untuk pemeriksaan analitik.
+
+Validasi bersifat pemeriksaan pasca-loading dan tidak dimaksudkan untuk mengubah data Data Warehouse.
 
 ---
 
-## 6. Data Warehouse Design
+## 6. Data Warehouse Model
 
-Data Warehouse menggunakan pendekatan Star Schema.
+Data Warehouse menggunakan Star Schema dengan satu fact table sebagai pusat model dan enam dimension tables sebagai tabel referensi.
 
-### Dimension Tables
+### Dimension tables
 
-1. D_SPARK_CUSTOMER
-2. D_SPARK_PRODUCT
-3. D_SPARK_EMPLOYEE
-4. D_SPARK_SUPPLIER
-5. D_SPARK_SHIPPER
-6. D_SPARK_DATE
+1. `D_SPARK_CUSTOMER`
+2. `D_SPARK_PRODUCT`
+3. `D_SPARK_EMPLOYEE`
+4. `D_SPARK_SUPPLIER`
+5. `D_SPARK_SHIPPER`
+6. `D_SPARK_DATE`
 
-### Fact Table
+### Fact table
 
-1. FT_SPARK_ORDER_DETAIL
+1. `FT_SPARK_ORDER_DETAIL`
 
-### Schema Characteristics
+### Model characteristics
 
-- Satu fact table sebagai pusat model.
-- Enam dimension tables sebagai tabel referensi.
-- Surrogate key sebagai penghubung fact dan dimension.
-- Date dimension digunakan untuk beberapa peran tanggal (role-playing dimension).
-- Category attributes disimpan dalam product dimension.
-- Fact table menyimpan degenerate dimension ORDER_ID.
-
----
-
-## 7. Data Warehouse Validation
-
-Setelah proses loading selesai, dilakukan validasi untuk memastikan hasil transformasi dan loading sesuai dengan desain Data Warehouse.
-
-Pemeriksaan meliputi:
-
-### 7.1 Table Structure and Record Count
-
-Memastikan tujuh tabel Data Warehouse tersedia dan memiliki struktur yang sesuai.
-
-### 7.2 Surrogate Key Validation
-
-Memastikan surrogate key pada setiap dimension table:
-
-- Tidak memiliki nilai NULL.
-- Tidak memiliki nilai duplikat.
-
-### 7.3 Fact Table Null Validation
-
-Memeriksa kolom wajib pada fact table untuk memastikan tidak ada nilai NULL yang tidak diperbolehkan.
-
-Foreign key yang secara bisnis bersifat opsional tetap diperbolehkan NULL.
-
-### 7.4 Fact Grain and Duplicate Validation
-
-Memastikan tidak terdapat duplikasi pada kombinasi:
-
-`ORDER_ID + PRODUCT_SK`
-
-Hal ini menjaga konsistensi grain fact table.
-
-### 7.5 Referential Integrity
-
-Memastikan foreign keys pada fact table memiliki pasangan surrogate key yang valid pada dimension tables.
-
-### 7.6 Date Dimension Validation
-
-Memastikan DATE_SK sesuai dengan FULL_DATE dalam format YYYYMMDD serta tidak terdapat duplikasi tanggal.
-
-### 7.7 Measurement Validation
-
-Memeriksa validitas nilai measures:
-
-- UNIT_PRICE tidak boleh negatif.
-- QUANTITY harus lebih besar dari nol.
-- DISCOUNT harus berada pada rentang 0 sampai 1.
-
-### 7.8 Product-Supplier Consistency
-
-Jika struktur product dimension menyimpan supplier key, konsistensi supplier pada product dimension dan fact table dapat diperiksa.
-
-### 7.9 Fact Aggregation Preview
-
-Melakukan pemeriksaan agregasi untuk memastikan data fact dapat digunakan dalam analisis.
-
-Perhitungan yang digunakan:
-
-**Gross Sales**
-
-```text
-UNIT_PRICE * QUANTITY
-```
-
-**Total Discount**
-
-```text
-UNIT_PRICE * QUANTITY * DISCOUNT
-```
-
-**Net Sales**
-
-```text
-UNIT_PRICE * QUANTITY * (1 - DISCOUNT)
-```
-
-Net Sales pada perhitungan ini belum memperhitungkan pajak dan biaya pengiriman.
+- Fact grain adalah satu baris per order detail.
+- Fact table menyimpan `ORDER_ID` sebagai degenerate dimension.
+- Surrogate keys menghubungkan fact dengan dimension tables.
+- `D_SPARK_DATE` digunakan untuk beberapa atribut tanggal.
+- Informasi kategori disimpan di product dimension.
+- Dimension menggunakan SCD Type 1.
 
 ---
 
-## 8. Database Connection
+## 7. Project Structure
 
-Koneksi PySpark ke Oracle menggunakan Oracle JDBC Driver.
-
-Contoh JDBC URL:
+Struktur utama proyek disusun untuk memisahkan konfigurasi, data, modul ETL, notebook, dan laporan.
 
 ```text
-jdbc:oracle:thin:@//10.100.0.10:1522/XEPDB1
+NORTHWIND_PYSPARK_DWH/
+|
++-- config/
+|   +-- __init__.py
+|   +-- settings.py
+|   +-- logging_config.py
+|
++-- data/
+|   +-- curated/
+|   |   +-- northwind/
+|   |       +-- CATEGORIES/
+|   |       +-- CUSTOMERS/
+|   |       +-- EMPLOYEES/
+|   |       +-- ORDERS/
+|   |       +-- ORDER_DETAILS/
+|   |       +-- PRODUCTS/
+|   |       +-- SHIPPERS/
+|   |       +-- SUPPLIERS/
+|   |
+|   +-- data_quality/
+|       +-- Northwind_DQC_Report.xlsx
+|
++-- drivers/
+|   +-- ojdbc11.jar
+|
++-- logs/
+|   +-- northwind_etl.log
+|
++-- notebooks/
+|   +-- 01_data_extraction.ipynb
+|   +-- 02_extract_to_staging.ipynb
+|   +-- 03_data_quality_check.ipynb
+|   +-- 04_data_transformation.ipynb
+|   +-- 05_transform_dimension.ipynb
+|   +-- 06_transform_fact.ipynb
+|   +-- 07_datawarehouse_validation.ipynb
+|
++-- src/
+|   +-- extraction/
+|   |   +-- extract_to_staging.py
+|   +-- quality/
+|   |   +-- data_quality.py
+|   +-- transformation/
+|   |   +-- data_transformation.py
+|   +-- dimension/
+|   |   +-- transform_dimension.py
+|   +-- fact/
+|   |   +-- transform_fact.py
+|   +-- validation/
+|       +-- datawarehouse_validation.py
+|
++-- tests/
++-- .env
++-- .gitignore
++-- requirements.txt
++-- run_pipeline.py
++-- README.md
 ```
 
-Driver yang digunakan:
-
-```text
-ojdbc11.jar
-```
-
-Contoh konfigurasi Spark:
-
-```python
-SparkSession.builder \
-    .appName("Northwind_ETL") \
-    .config("spark.jars", str(JDBC_JAR)) \
-    .config("spark.driver.extraClassPath", str(JDBC_JAR)) \
-    .getOrCreate()
-```
-
-Informasi koneksi dan kredensial database sebaiknya dikelola melalui environment variables dan tidak ditulis langsung di notebook atau source code.
+Nama atau lokasi notebook dapat berbeda mengikuti file aktual pada direktori proyek. Direktori data curated dan file laporan dibuat atau diisi ketika pipeline berjalan. Folder `.venv` tidak ditampilkan karena merupakan lingkungan virtual lokal.
 
 ---
 
-## 9. Project Execution Sequence
+## 8. Configuration and Database Connectivity
 
-Urutan pelaksanaan pipeline:
+### Environment configuration
 
-| Sequence | Notebook | Process |
+Konfigurasi proyek dikelola melalui `config/settings.py` dan environment variables yang disimpan di file `.env`.
+
+File `.env` berisi informasi sensitif seperti host, service name, username, dan password Oracle. **Jangan commit file `.env` ke Git repository.**
+
+Contoh variabel konfigurasi (sesuaikan nama variabel dengan `config/settings.py` yang digunakan):
+
+```dotenv
+ORACLE_HOST=your_oracle_host
+ORACLE_PORT=1522
+ORACLE_SERVICE=XEPDB1
+
+SOURCE_USER=your_source_user
+SOURCE_PASSWORD=your_source_password
+
+STAGING_USER=your_staging_user
+STAGING_PASSWORD=your_staging_password
+
+DW_USER=your_dw_user
+DW_PASSWORD=your_dw_password
+```
+
+Gunakan nilai aktual di lingkungan lokal. Jangan menuliskan password asli ke README, notebook, atau source code.
+
+### Oracle JDBC
+
+JDBC URL yang digunakan proyek:
+
+```text
+jdbc:oracle:thin:@//<ORACLE_HOST>:1522/XEPDB1
+```
+
+Driver:
+
+```text
+drivers/ojdbc11.jar
+```
+
+Spark dikonfigurasi agar JDBC driver tersedia bagi JVM. Lokasi JAR dan properti koneksi dikelola melalui konfigurasi proyek.
+
+### Python virtual environment
+
+Buat virtual environment menggunakan Python 3.11:
+
+```powershell
+python -3.11 -m venv .venv
+```
+
+Aktifkan pada Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+Jika launcher `py` tidak tersedia, gunakan executable Python 3.11 dengan path lengkap, misalnya:
+
+```powershell
+& "C:\Path\To\Python311\python.exe" -m venv .venv
+```
+
+Install dependencies:
+
+```powershell
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+Pastikan interpreter yang digunakan memang Python 3.11:
+
+```powershell
+python --version
+python -m pip check
+```
+
+---
+
+## 9. Running the ETL Pipeline
+
+### Recommended execution: one command
+
+Pipeline terpusat dijalankan melalui `run_pipeline.py` dari root project:
+
+```powershell
+python run_pipeline.py
+```
+
+Runner mengeksekusi modul ETL secara berurutan menggunakan interpreter Python yang sama dengan interpreter pemanggil (`sys.executable`).
+
+Urutan proses:
+
+| Sequence | Python module | Process |
 |---|---|---|
-| 01 | 01_data_extraction.ipynb | Extract Northwind to Oracle Staging |
-| 02 | 02_staging_data_quality_check.ipynb | Staging Data Quality Check |
-| 03 | 03_staging_exploration.ipynb | Staging Data Exploration |
-| 04 | 04_data_transformation.ipynb | Data Cleaning and Curated Parquet Generation |
-| 05 | 05_transform_dimension.ipynb | Dimension Transformation and Loading |
-| 06 | 06_transform_fact.ipynb | Fact Transformation and Loading |
-| 07 | 07_datawarehouse_validation.ipynb | Data Warehouse Validation |
+| 1 | `src.extraction.extract_to_staging` | Extract Northwind ke Oracle staging |
+| 2 | `src.quality.data_quality` | Staging Data Quality Check |
+| 3 | `src.transformation.data_transformation` | Cleaning dan curated Parquet generation |
+| 4 | `src.dimension.transform_dimension` | Dimension transformation dan loading |
+| 5 | `src.fact.transform_fact` | Fact transformation dan loading |
+| 6 | `src.validation.datawarehouse_validation` | Data Warehouse validation |
 
-Catatan: nama notebook di atas merupakan konvensi dokumentasi. Sesuaikan dengan nama file aktual di direktori proyek.
+Runner menerapkan prinsip **fail-fast**: jika satu modul mengembalikan exit code non-zero, proses pipeline dihentikan dan modul setelahnya tidak dijalankan. Dengan demikian, kegagalan tidak diteruskan diam-diam ke tahap berikutnya.
+
+**Penting:** menjalankan ulang `python run_pipeline.py` akan memulai pipeline dari tahap extraction. Runner bukan mekanisme resume dari modul yang terakhir gagal.
+
+### Running individual modules
+
+Untuk pengembangan atau troubleshooting, setiap modul dapat dijalankan secara terpisah dari root project:
+
+```powershell
+python -m src.extraction.extract_to_staging
+python -m src.quality.data_quality
+python -m src.transformation.data_transformation
+python -m src.dimension.transform_dimension
+python -m src.fact.transform_fact
+python -m src.validation.datawarehouse_validation
+```
+
+Penggunaan `python -m` membantu Python mengenali modul sebagai bagian dari package proyek.
+
+### Role of Jupyter notebooks
+
+Notebook digunakan untuk eksplorasi data, pengembangan, debugging, dan dokumentasi proses. Untuk eksekusi ETL terjadwal atau berulang, gunakan modul Python melalui `run_pipeline.py`, bukan menjalankan notebook satu per satu secara manual.
 
 ---
 
-## 10. Current Project Status
+## 10. Logging and Output Reports
 
-Berdasarkan implementasi yang telah dilakukan:
+Logging terpusat dikonfigurasi melalui:
 
-| Process | Status |
+```text
+config/logging_config.py
+```
+
+File log utama:
+
+```text
+logs/northwind_etl.log
+```
+
+Logging digunakan untuk merekam informasi proses, status tahapan, durasi, dan error agar troubleshooting dapat dilakukan dari satu lokasi. Konfigurasi menggunakan rotating log file sehingga ukuran log tidak terus bertambah tanpa batas.
+
+Output penting proyek:
+
+| Output | Lokasi |
 |---|---|
-| Northwind Data Extraction | Completed |
-| Oracle Staging Preparation | Completed |
-| Staging Data Quality Check | Executed |
-| Data Cleaning with PySpark | Completed |
-| Curated Parquet Generation | Completed |
-| Dimension Transformation | Completed |
-| Dimension Loading | Completed |
-| Fact Transformation | Completed |
-| Fact Loading | Completed |
-| Data Warehouse Validation Notebook | Executed |
-| Project Directory Finalization | In Progress |
-| Code Refactoring and Modularization | Planned |
-| Automated Unit Testing | Planned |
-| Final Documentation | In Progress |
-| Power BI Integration | Not Started |
-
-Status PASS/FAIL masing-masing pemeriksaan validasi harus mengacu pada laporan validasi aktual, bukan hanya keberhasilan notebook dieksekusi.
+| Curated Parquet | `data/curated/northwind/` |
+| DQC Excel report | `data/data_quality/Northwind_DQC_Report.xlsx` |
+| Central ETL log | `logs/northwind_etl.log` |
+| Oracle staging | Schema `MG_STAGING` |
+| Oracle Data Warehouse | Schema `MG_DATAWAREHOUSE` |
 
 ---
 
-## 11. Future Improvements
+## 11. Data Refresh and Operational Considerations
 
-Pengembangan berikutnya difokuskan pada peningkatan maintainability, reproducibility, dan dokumentasi proyek.
+Implementasi pipeline menggunakan pendekatan Full Refresh pada proses extraction dan loading yang dikonfigurasi untuk refresh. Karena itu, pipeline harus dijalankan dengan memperhatikan urutan dan kondisi tabel target.
 
-Rencana pengembangan:
+Hal-hal yang perlu diperhatikan:
 
-1. Merapikan struktur direktori proyek.
-2. Memusatkan konfigurasi database dan path.
-3. Memisahkan fungsi ETL yang reusable ke dalam modul Python.
-4. Mengimplementasikan logging untuk setiap tahapan ETL.
-5. Menambahkan automated tests menggunakan pytest.
-6. Menambahkan dokumentasi teknis untuk seluruh proses ETL.
-7. Melakukan final verification terhadap seluruh pipeline.
-8. Mengintegrasikan Data Warehouse dengan platform Business Intelligence pada tahap pengembangan selanjutnya.
+- Jalankan pipeline dari root project agar konfigurasi dan relative paths ditemukan dengan benar.
+- Pastikan Oracle dapat diakses dan kredensial pada `.env` valid.
+- Pastikan `ojdbc11.jar` tersedia di lokasi yang dikonfigurasi.
+- Tutup workbook DQC sebelum ekspor ulang.
+- Jangan menjalankan dua proses Full Refresh secara bersamaan pada target schema yang sama.
+- Pastikan dependency antar tabel dan foreign key Oracle diperhatikan ketika melakukan pengosongan atau pemuatan ulang tabel.
+- Simpan backup data penting sebelum perubahan skema atau eksperimen Full Refresh.
+- Jika suatu modul gagal, periksa error pertama pada log modul dan `logs/northwind_etl.log`; jangan hanya melihat error lanjutan dari runner.
+
+Full Refresh mengulang pemuatan data dan tidak sama dengan incremental load. Pipeline ini belum didokumentasikan sebagai CDC atau incremental processing.
 
 ---
 
-## 12. Project Notes
+## 12. Validation Baseline
 
-- Data sumber berasal dari Northwind Database.
-- Staging dan Data Warehouse menggunakan Oracle Database.
-- Transformasi dan data processing dilakukan menggunakan PySpark.
-- Curated Parquet digunakan sebagai sumber data transformasi dimensi dan fakta.
-- Data Warehouse menerapkan Star Schema.
-- Dimension tables menggunakan surrogate key.
-- Slowly Changing Dimension menggunakan pendekatan Type 1.
-- Fact grain adalah satu baris per detail produk dalam transaksi.
-- Validasi dilakukan setelah proses loading ke Data Warehouse.
-- Kredensial database harus disimpan secara aman melalui environment variables.
+Pada salah satu eksekusi yang berhasil, jumlah data yang teramati adalah:
+
+| Dataset / table | Record count |
+|---|---:|
+| Staging CATEGORIES | 8 |
+| Staging CUSTOMERS | 91 |
+| Staging EMPLOYEES | 9 |
+| Staging ORDERS | 830 |
+| Staging ORDER_DETAILS | 2,155 |
+| Staging PRODUCTS | 77 |
+| Staging SHIPPERS | 3 |
+| Staging SUPPLIERS | 29 |
+| `D_SPARK_CUSTOMER` | 91 |
+| `D_SPARK_PRODUCT` | 77 |
+| `D_SPARK_EMPLOYEE` | 9 |
+| `D_SPARK_SUPPLIER` | 29 |
+| `D_SPARK_SHIPPER` | 3 |
+| `D_SPARK_DATE` | 11,118 |
+| `FT_SPARK_ORDER_DETAIL` | 2,155 |
+
+Angka di atas merupakan baseline dari eksekusi yang pernah dilakukan, bukan jaminan bahwa setiap eksekusi berikutnya akan menghasilkan jumlah yang sama. Perubahan data sumber dapat mengubah jumlah record.
+
+Validasi fact yang pernah berhasil menunjukkan 2.155 baris fact sesuai jumlah detail transaksi yang diharapkan, tanpa duplikasi grain dan tanpa null pada key wajib. Gunakan hasil validasi dan laporan aktual dari eksekusi terbaru sebagai acuan operasional.
+
+---
+
+## 13. Troubleshooting
+
+| Gejala | Kemungkinan penyebab | Tindakan |
+|---|---|---|
+| `ModuleNotFoundError` | Perintah dijalankan bukan dari root project atau package belum dikenali | Jalankan dari root project dan pastikan folder package memiliki `__init__.py` bila diperlukan |
+| Python version tidak sesuai | Virtual environment dibuat dari interpreter berbeda | Periksa `python --version`; buat ulang `.venv` menggunakan Python 3.11 |
+| JDBC driver tidak ditemukan | Path `ojdbc11.jar` salah atau file tidak tersedia | Periksa `drivers/ojdbc11.jar` dan konfigurasi Spark |
+| Oracle connection gagal | Host, port, service, kredensial, atau akses jaringan salah | Periksa `.env`, konektivitas Oracle, dan hak akses schema |
+| DQC Excel `PermissionError` | Workbook sedang dibuka atau dikunci proses lain | Tutup Excel/workbook, periksa atribut read-only dan izin folder, lalu jalankan ulang |
+| Pipeline berhenti setelah satu modul gagal | Perilaku fail-fast runner | Perbaiki error modul yang gagal; jalankan ulang pipeline dari awal |
+| Spark gagal saat shutdown atau membersihkan file sementara | File JAR atau file sementara masih digunakan proses JVM/Windows | Pastikan SparkSession berhenti dan tidak ada proses Python/JVM lama yang masih berjalan |
+
+---
+
+## 14. Current Project Status
+
+Status dokumentasi berdasarkan implementasi dan pengujian yang telah dilakukan selama pengembangan:
+
+| Component | Status |
+|---|---|
+| Oracle staging preparation | Implemented |
+| Northwind extraction module | Implemented and executed |
+| Staging Data Quality Check | Implemented and executed |
+| Data cleaning and curated Parquet | Implemented and executed |
+| Dimension transformation and loading | Implemented and executed |
+| Fact transformation and loading | Implemented and executed |
+| Data Warehouse validation | Implemented and executed |
+| Central logging configuration | Implemented |
+| Central pipeline runner | Implemented and execution tested |
+| End-to-end operational hardening | Can be refined further |
+| Automated unit/integration testing | Future improvement |
+| BI integration | Future improvement |
+
+Keberhasilan menjalankan modul atau runner tidak menggantikan pemeriksaan hasil akhir. Setiap eksekusi tetap perlu ditinjau melalui log, DQC report, jumlah record, dan hasil Data Warehouse validation.
+
+---
+
+## 15. Future Improvements
+
+Pengembangan berikutnya dapat difokuskan pada:
+
+1. Menambahkan automated unit dan integration tests.
+2. Memperkuat penanganan kegagalan dan recovery saat proses loading.
+3. Mengembangkan mekanisme incremental load jika kebutuhan bisnis mengharuskannya.
+4. Menambahkan notifikasi ketika pipeline berhasil atau gagal.
+5. Menjadwalkan pipeline melalui Windows Task Scheduler.
+6. Mempertimbangkan workflow orchestrator seperti Prefect ketika kebutuhan monitoring, retry, dan dependency workflow semakin kompleks.
+7. Mengintegrasikan Data Warehouse dengan Power BI atau platform Business Intelligence lain.
+8. Menambahkan dokumentasi data dictionary dan diagram Star Schema.
+
+---
+
+## 16. Project Notes
+
+- Data sumber: Northwind Database.
+- Database staging dan Data Warehouse: Oracle Database.
+- Processing engine: Apache Spark 3.5.6 / PySpark.
+- Python runtime: Python 3.11.
+- Curated storage: Parquet.
+- Data Warehouse model: Star Schema.
+- Dimension tables: enam tabel dengan surrogate keys.
+- Fact table: `FT_SPARK_ORDER_DETAIL`.
+- Dimension strategy: SCD Type 1.
+- Fact grain: satu baris per order detail.
+- ETL execution: modul Python melalui `run_pipeline.py`.
+- Logging utama: `logs/northwind_etl.log`.
+- Kredensial database harus dikelola melalui environment variables dan tidak boleh disimpan di repository.
 
 ---
 
@@ -485,4 +678,4 @@ Rencana pengembangan:
 **Processing Engine:** Apache Spark 3.5.6  
 **Programming Language:** Python 3.11  
 **Architecture:** ETL Pipeline and Star Schema Data Warehouse  
-**Status:** ETL Implementation Completed; Project Finalization In Progress
+**Execution:** Python modules orchestrated by `run_pipeline.py`
