@@ -1067,26 +1067,22 @@ def validate_fact_grain(
 
 
 # ==========================================================
-# 17. PREPARE TARGET FOR FULL REFRESH
+# 17. VALIDATE TARGET BEFORE FACT LOAD
 # ==========================================================
 
-def prepare_target_for_full_refresh(
+def validate_fact_target_empty(
     spark: SparkSession,
 ) -> str:
     """
-    Mengosongkan target fact sebelum memuat snapshot terbaru.
+    Memastikan target fact sudah dikosongkan oleh tahap
+    PREPARE FULL REFRESH pada orchestrator.
 
-    Fungsi ini dipanggil hanya setelah seluruh validasi source,
-    dimension lookup, dan fact grain berhasil.
-
-    DELETE digunakan agar struktur tabel dan constraint Oracle
-    tetap dipertahankan (berbeda dengan JDBC overwrite yang dapat
-    mencoba drop/create tabel).
+    Modul fact tidak menghapus target lagi agar proses DELETE
+    hanya dilakukan satu kali sebelum dimension di-refresh.
     """
 
     target_table = f"{DW_SCHEMA}.{TARGET_FACT_TABLE}"
 
-    # Catat kondisi target sebelum full refresh.
     df_existing = (
         spark.read
         .jdbc(
@@ -1095,84 +1091,18 @@ def prepare_target_for_full_refresh(
             properties=get_jdbc_properties("dw"),
         )
     )
+
     existing_count = df_existing.count()
 
-    logger.warning(
-        "FULL REFRESH started | Table: %s | Existing rows to delete: %s",
-        target_table,
-        existing_count,
-    )
-
-    # Eksekusi DELETE melalui JDBC DriverManager yang sudah tersedia
-    # pada Spark driver melalui ojdbc11.jar.
-    connection = None
-    statement = None
-
-    try:
-        connection = spark._jvm.java.sql.DriverManager.getConnection(
-            JDBC_URL,
-            DW_USER,
-            DW_PASSWORD,
-        )
-        connection.setAutoCommit(False)
-        statement = connection.createStatement()
-
-        deleted_count = statement.executeUpdate(
-            f"DELETE FROM {target_table}"
-        )
-        connection.commit()
-
-        logger.info(
-            "FULL REFRESH delete committed | Table: %s | Deleted rows: %s",
-            target_table,
-            deleted_count,
-        )
-
-    except Exception:
-        if connection is not None:
-            try:
-                connection.rollback()
-            except Exception:
-                logger.exception("Failed to rollback target DELETE.")
-
-        logger.exception(
-            "Failed to clear fact target for full refresh: %s",
-            target_table,
-        )
-        raise
-
-    finally:
-        if statement is not None:
-            try:
-                statement.close()
-            except Exception:
-                logger.warning("Could not close Oracle DELETE statement.")
-
-        if connection is not None:
-            try:
-                connection.close()
-            except Exception:
-                logger.warning("Could not close Oracle DELETE connection.")
-
-    # Pastikan target benar-benar kosong sebelum proses append.
-    df_after_delete = (
-        spark.read
-        .jdbc(
-            url=JDBC_URL,
-            table=target_table,
-            properties=get_jdbc_properties("dw"),
-        )
-    )
-    remaining_count = df_after_delete.count()
-
-    if remaining_count != 0:
+    if existing_count != 0:
         raise RuntimeError(
-            f"Full refresh preparation failed: {target_table} still "
-            f"contains {remaining_count} rows after DELETE."
+            f"Fact target is not empty: {target_table} "
+            f"still contains {existing_count} rows. "
+            "Run the PREPARE FULL REFRESH pipeline step first."
         )
 
     logger.info(
-        "FULL REFRESH target preparation passed | Table: %s | Remaining rows: 0",
+        "Fact target is empty and ready for loading: %s",
         target_table,
     )
 
@@ -1354,10 +1284,8 @@ def run_fact_transformation(
             curated_dfs["ORDER_DETAILS"],
         )
 
-        # STEP 14: Clear target only after all fact validations pass.
-        target_table = prepare_target_for_full_refresh(
-            spark
-        )
+        # STEP 14: Confirm target was cleared before dimension refresh.
+        target_table = validate_fact_target_empty(spark)
 
         # STEP 15: Load the latest fact snapshot.
         load_fact_to_oracle(

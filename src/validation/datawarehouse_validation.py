@@ -27,8 +27,10 @@ from config.settings import (
     get_jdbc_properties,
 )
 
-from config.logging_config import setup_logging
+from config.logging_config import get_logger
 
+
+logger = get_logger("validation")
 
 
 TABLES = {
@@ -76,7 +78,21 @@ FACT_DIMENSION_RELATIONSHIPS = [
     ("EXTRACT_DATE_SK", "DATE", "DATE_SK", False),
 ]
 
-logger = setup_logging().getChild("validation")
+
+def setup_logger() -> logging.Logger:
+    logger = logging.getLogger("northwind_etl.validation")
+    if not logger.handlers:
+        logger.setLevel(logging.INFO)
+        handler = logging.StreamHandler(sys.stdout)
+        handler.setFormatter(logging.Formatter(
+            "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        ))
+        logger.addHandler(handler)
+    return logger
+
+
+logger = setup_logger()
 
 
 def create_spark_session() -> SparkSession:
@@ -263,11 +279,7 @@ def validate_measurements(df_fact: DataFrame, results: list[dict]) -> pd.DataFra
     return pd.DataFrame(rows)
 
 
-def validate_supplier_consistency(
-    spark: SparkSession,
-    dw_dfs: dict[str, DataFrame],
-    results: list[dict]
-):
+def validate_supplier_consistency(spark: SparkSession, dw_dfs: dict[str, DataFrame], results: list[dict]):
     """
     Memvalidasi konsistensi SUPPLIER_SK pada fact
     berdasarkan relasi PRODUCT_ID dan SUPPLIER_ID
@@ -276,12 +288,15 @@ def validate_supplier_consistency(
 
     from pyspark.sql import functions as F
     from config.settings import CURATED_DIR
+    from config.settings import CURATED_PATH
 
     logger.info("Starting supplier consistency validation")
 
+    products_path = CURATED_PATH / "PRODUCTS"
+
     # 1. Membaca curated PRODUCTS
     df_curated_products = spark.read.parquet(
-        str(CURATED_DIR / "northwind" / "PRODUCTS")
+        str(products_path)
     )
 
     # 2. Mengambil mapping Product-Supplier
@@ -419,9 +434,7 @@ def run_validation() -> dict[str, Any]:
         referential_summary = validate_referential_integrity(dw_dfs, results)
         date_stats = validate_date_dimension(dw_dfs["DATE"], results)
         measurement_summary = validate_measurements(dw_dfs["FACT"], results)
-        supplier_count, _ = validate_supplier_consistency(
-            spark, dw_dfs, results
-        )
+        supplier_count, _ = validate_supplier_consistency(spark, dw_dfs, results)
 
         validation_df = pd.DataFrame(results)
         total = len(validation_df)

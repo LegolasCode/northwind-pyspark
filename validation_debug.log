@@ -1,0 +1,235 @@
+Setting default log level to "WARN".
+To adjust logging level use sc.setLogLevel(newLevel). For SparkR, use setLogLevel(newLevel).
+2026-12-14 09:55:31 | INFO     | northwind_etl.validation | Membaca MG_DATAWAREHOUSE.D_SPARK_CUSTOMER
+2026-12-14 09:55:33 | INFO     | northwind_etl.validation | Membaca MG_DATAWAREHOUSE.D_SPARK_PRODUCT
+2026-12-14 09:55:34 | INFO     | northwind_etl.validation | Membaca MG_DATAWAREHOUSE.D_SPARK_EMPLOYEE
+2026-12-14 09:55:34 | INFO     | northwind_etl.validation | Membaca MG_DATAWAREHOUSE.D_SPARK_SUPPLIER
+2026-12-14 09:55:34 | INFO     | northwind_etl.validation | Membaca MG_DATAWAREHOUSE.D_SPARK_SHIPPER
+2026-12-14 09:55:35 | INFO     | northwind_etl.validation | Membaca MG_DATAWAREHOUSE.D_SPARK_DATE
+2026-12-14 09:55:35 | INFO     | northwind_etl.validation | Membaca MG_DATAWAREHOUSE.FT_SPARK_ORDER_DETAIL
+2026-12-14 09:55:35 | INFO     | northwind_etl.validation | Seluruh tujuh tabel Data Warehouse berhasil dibaca.
+
+[Stage 0:>                                                          (0 + 1) / 1]
+
+                                                                                
+2026-12-14 09:55:38 | INFO     | northwind_etl.validation | D_SPARK_CUSTOMER: 91 rows, 13 columns
+2026-12-14 09:55:38 | INFO     | northwind_etl.validation | D_SPARK_PRODUCT: 77 rows, 7 columns
+2026-12-14 09:55:39 | INFO     | northwind_etl.validation | D_SPARK_EMPLOYEE: 9 rows, 18 columns
+2026-12-14 09:55:39 | INFO     | northwind_etl.validation | D_SPARK_SUPPLIER: 29 rows, 13 columns
+2026-12-14 09:55:39 | INFO     | northwind_etl.validation | D_SPARK_SHIPPER: 3 rows, 4 columns
+
+[Stage 15:>                                                         (0 + 1) / 1]
+
+                                                                                
+2026-12-14 09:55:46 | INFO     | northwind_etl.validation | D_SPARK_DATE: 11121 rows, 8 columns
+
+[Stage 18:>                                                         (0 + 1) / 1]
+
+                                                                                
+2026-12-14 09:55:48 | INFO     | northwind_etl.validation | FT_SPARK_ORDER_DETAIL: 2155 rows, 14 columns
+
+[Stage 24:>                                                         (0 + 1) / 1]
+
+                                                                                
+
+[Stage 84:>                                                         (0 + 1) / 1]
+
+                                                                                
+
+[Stage 90:>                                                         (0 + 1) / 1]
+
+                                                                                
+
+[Stage 138:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 141:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 147:>                                                        (0 + 1) / 1]
+
+                                                                                
+2026-12-14 09:56:30 | INFO     | northwind_etl.validation | Fact rows=2155, unique grain=2155, duplicate groups=0
+
+[Stage 153:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 153:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 162:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 162:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 171:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 180:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 180:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 189:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 198:>                (0 + 1) / 1][Stage 199:>                (0 + 1) / 1]
+
+[Stage 199:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 207:>                (0 + 1) / 1][Stage 208:>                (0 + 1) / 1]
+
+[Stage 208:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 216:>                (0 + 1) / 1][Stage 217:>                (0 + 1) / 1]
+
+[Stage 217:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 225:>                (0 + 1) / 1][Stage 226:>                (0 + 1) / 1]
+
+[Stage 226:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 234:>                                                        (0 + 1) / 1]
+
+                                                                                
+
+[Stage 237:>                                                        (0 + 1) / 1]
+
+                                                                                
+2026-12-14 09:57:49 | INFO     | northwind_etl.validation | Starting supplier consistency validation
+26/12/14 09:57:50 WARN SparkEnv: Exception while deleting Spark temp dir: C:\Users\user\AppData\Local\Temp\spark-7ae40ef4-4434-44d1-8bba-67b94d8cd612\userFiles-02582499-8c0d-445d-8188-c7309b1227d5
+java.io.IOException: Failed to delete: C:\Users\user\AppData\Local\Temp\spark-7ae40ef4-4434-44d1-8bba-67b94d8cd612\userFiles-02582499-8c0d-445d-8188-c7309b1227d5\ojdbc11.jar
+	at org.apache.spark.network.util.JavaUtils.deleteRecursivelyUsingJavaIO(JavaUtils.java:147)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:117)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursivelyUsingJavaIO(JavaUtils.java:130)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:117)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:90)
+	at org.apache.spark.util.SparkFileUtils.deleteRecursively(SparkFileUtils.scala:121)
+	at org.apache.spark.util.SparkFileUtils.deleteRecursively$(SparkFileUtils.scala:120)
+	at org.apache.spark.util.Utils$.deleteRecursively(Utils.scala:1126)
+	at org.apache.spark.SparkEnv.stop(SparkEnv.scala:108)
+	at org.apache.spark.SparkContext.$anonfun$stop$25(SparkContext.scala:2305)
+	at org.apache.spark.util.Utils$.tryLogNonFatalError(Utils.scala:1375)
+	at org.apache.spark.SparkContext.stop(SparkContext.scala:2305)
+	at org.apache.spark.SparkContext.stop(SparkContext.scala:2211)
+	at org.apache.spark.api.java.JavaSparkContext.stop(JavaSparkContext.scala:550)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:568)
+	at py4j.reflection.MethodInvoker.invoke(MethodInvoker.java:244)
+	at py4j.reflection.ReflectionEngine.invoke(ReflectionEngine.java:374)
+	at py4j.Gateway.invoke(Gateway.java:282)
+	at py4j.commands.AbstractCommand.invokeMethod(AbstractCommand.java:132)
+	at py4j.commands.CallCommand.execute(CallCommand.java:79)
+	at py4j.ClientServerConnection.waitForCommands(ClientServerConnection.java:182)
+	at py4j.ClientServerConnection.run(ClientServerConnection.java:106)
+	at java.base/java.lang.Thread.run(Thread.java:833)
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\user\Documents\Kerja\Project\NORTHWIND_PYSPARK_DWH\src\validation\datawarehouse_validation.py", line 474, in <module>
+    main()
+  File "C:\Users\user\Documents\Kerja\Project\NORTHWIND_PYSPARK_DWH\src\validation\datawarehouse_validation.py", line 466, in main
+    result = run_validation()
+             ^^^^^^^^^^^^^^^^
+  File "C:\Users\user\Documents\Kerja\Project\NORTHWIND_PYSPARK_DWH\src\validation\datawarehouse_validation.py", line 429, in run_validation
+    supplier_count, _ = validate_supplier_consistency(spark, dw_dfs, results)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\Documents\Kerja\Project\NORTHWIND_PYSPARK_DWH\src\validation\datawarehouse_validation.py", line 290, in validate_supplier_consistency
+    df_curated_products = spark.read.parquet(
+                          ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\Documents\Kerja\Project\NORTHWIND_PYSPARK_DWH\.venv\Lib\site-packages\pyspark\sql\readwriter.py", line 544, in parquet
+    return self._df(self._jreader.parquet(_to_seq(self._spark._sc, paths)))
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\Documents\Kerja\Project\NORTHWIND_PYSPARK_DWH\.venv\Lib\site-packages\py4j\java_gateway.py", line 1322, in __call__
+    return_value = get_return_value(
+                   ^^^^^^^^^^^^^^^^^
+  File "C:\Users\user\Documents\Kerja\Project\NORTHWIND_PYSPARK_DWH\.venv\Lib\site-packages\pyspark\errors\exceptions\captured.py", line 185, in deco
+    raise converted from None
+pyspark.errors.exceptions.captured.AnalysisException: [PATH_NOT_FOUND] Path does not exist: file:/C:/Users/user/Documents/Kerja/Project/NORTHWIND_PYSPARK_DWH/data/curated/northwind/PRODUCTS.
+26/12/14 09:57:51 ERROR ShutdownHookManager: Exception while deleting Spark temp dir: C:\Users\user\AppData\Local\Temp\spark-7ae40ef4-4434-44d1-8bba-67b94d8cd612\userFiles-02582499-8c0d-445d-8188-c7309b1227d5
+java.io.IOException: Failed to delete: C:\Users\user\AppData\Local\Temp\spark-7ae40ef4-4434-44d1-8bba-67b94d8cd612\userFiles-02582499-8c0d-445d-8188-c7309b1227d5\ojdbc11.jar
+	at org.apache.spark.network.util.JavaUtils.deleteRecursivelyUsingJavaIO(JavaUtils.java:147)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:117)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursivelyUsingJavaIO(JavaUtils.java:130)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:117)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:90)
+	at org.apache.spark.util.SparkFileUtils.deleteRecursively(SparkFileUtils.scala:121)
+	at org.apache.spark.util.SparkFileUtils.deleteRecursively$(SparkFileUtils.scala:120)
+	at org.apache.spark.util.Utils$.deleteRecursively(Utils.scala:1126)
+	at org.apache.spark.util.ShutdownHookManager$.$anonfun$new$4(ShutdownHookManager.scala:65)
+	at org.apache.spark.util.ShutdownHookManager$.$anonfun$new$4$adapted(ShutdownHookManager.scala:62)
+	at scala.collection.IndexedSeqOptimized.foreach(IndexedSeqOptimized.scala:36)
+	at scala.collection.IndexedSeqOptimized.foreach$(IndexedSeqOptimized.scala:33)
+	at scala.collection.mutable.ArrayOps$ofRef.foreach(ArrayOps.scala:198)
+	at org.apache.spark.util.ShutdownHookManager$.$anonfun$new$2(ShutdownHookManager.scala:62)
+	at org.apache.spark.util.SparkShutdownHook.run(ShutdownHookManager.scala:214)
+	at org.apache.spark.util.SparkShutdownHookManager.$anonfun$runAll$2(ShutdownHookManager.scala:188)
+	at scala.runtime.java8.JFunction0$mcV$sp.apply(JFunction0$mcV$sp.java:23)
+	at org.apache.spark.util.Utils$.logUncaughtExceptions(Utils.scala:1928)
+	at org.apache.spark.util.SparkShutdownHookManager.$anonfun$runAll$1(ShutdownHookManager.scala:188)
+	at scala.runtime.java8.JFunction0$mcV$sp.apply(JFunction0$mcV$sp.java:23)
+	at scala.util.Try$.apply(Try.scala:213)
+	at org.apache.spark.util.SparkShutdownHookManager.runAll(ShutdownHookManager.scala:188)
+	at org.apache.spark.util.SparkShutdownHookManager$$anon$2.run(ShutdownHookManager.scala:178)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:833)
+26/12/14 09:57:51 ERROR ShutdownHookManager: Exception while deleting Spark temp dir: C:\Users\user\AppData\Local\Temp\spark-7ae40ef4-4434-44d1-8bba-67b94d8cd612
+java.io.IOException: Failed to delete: C:\Users\user\AppData\Local\Temp\spark-7ae40ef4-4434-44d1-8bba-67b94d8cd612\userFiles-02582499-8c0d-445d-8188-c7309b1227d5\ojdbc11.jar
+	at org.apache.spark.network.util.JavaUtils.deleteRecursivelyUsingJavaIO(JavaUtils.java:147)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:117)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursivelyUsingJavaIO(JavaUtils.java:130)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:117)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursivelyUsingJavaIO(JavaUtils.java:130)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:117)
+	at org.apache.spark.network.util.JavaUtils.deleteRecursively(JavaUtils.java:90)
+	at org.apache.spark.util.SparkFileUtils.deleteRecursively(SparkFileUtils.scala:121)
+	at org.apache.spark.util.SparkFileUtils.deleteRecursively$(SparkFileUtils.scala:120)
+	at org.apache.spark.util.Utils$.deleteRecursively(Utils.scala:1126)
+	at org.apache.spark.util.ShutdownHookManager$.$anonfun$new$4(ShutdownHookManager.scala:65)
+	at org.apache.spark.util.ShutdownHookManager$.$anonfun$new$4$adapted(ShutdownHookManager.scala:62)
+	at scala.collection.IndexedSeqOptimized.foreach(IndexedSeqOptimized.scala:36)
+	at scala.collection.IndexedSeqOptimized.foreach$(IndexedSeqOptimized.scala:33)
+	at scala.collection.mutable.ArrayOps$ofRef.foreach(ArrayOps.scala:198)
+	at org.apache.spark.util.ShutdownHookManager$.$anonfun$new$2(ShutdownHookManager.scala:62)
+	at org.apache.spark.util.SparkShutdownHook.run(ShutdownHookManager.scala:214)
+	at org.apache.spark.util.SparkShutdownHookManager.$anonfun$runAll$2(ShutdownHookManager.scala:188)
+	at scala.runtime.java8.JFunction0$mcV$sp.apply(JFunction0$mcV$sp.java:23)
+	at org.apache.spark.util.Utils$.logUncaughtExceptions(Utils.scala:1928)
+	at org.apache.spark.util.SparkShutdownHookManager.$anonfun$runAll$1(ShutdownHookManager.scala:188)
+	at scala.runtime.java8.JFunction0$mcV$sp.apply(JFunction0$mcV$sp.java:23)
+	at scala.util.Try$.apply(Try.scala:213)
+	at org.apache.spark.util.SparkShutdownHookManager.runAll(ShutdownHookManager.scala:188)
+	at org.apache.spark.util.SparkShutdownHookManager$$anon$2.run(ShutdownHookManager.scala:178)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:833)
+SUCCESS: The process with PID 22976 (child process of PID 10360) has been terminated.
+SUCCESS: The process with PID 10360 (child process of PID 22040) has been terminated.
+SUCCESS: The process with PID 22040 (child process of PID 15140) has been terminated.

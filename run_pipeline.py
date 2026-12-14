@@ -6,9 +6,10 @@ Menjalankan seluruh proses ETL secara berurutan:
 1. Extraction                  -> Oracle Staging
 2. Data Quality                -> validasi Oracle Staging
 3. Data Transformation         -> Curated Parquet
-4. Dimension Transformation    -> Oracle Data Warehouse dimensions
-5. Fact Transformation         -> Oracle Data Warehouse fact
-6. Data Warehouse Validation   -> validasi hasil akhir
+4. Prepare Full Refresh        -> clear fact table before dimensions
+5. Dimension Transformation    -> Oracle Data Warehouse dimensions
+6. Fact Transformation         -> Oracle Data Warehouse fact
+7. Data Warehouse Validation   -> validasi hasil akhir
 
 Usage:
     python run_pipeline.py
@@ -41,6 +42,7 @@ PIPELINE_STEPS = [
     ("EXTRACTION", "src.extraction.extract_to_staging"),
     ("DATA QUALITY", "src.quality.data_quality"),
     ("DATA TRANSFORMATION", "src.transformation.data_transformation"),
+    ("PREPARE FULL REFRESH", "src.fact.prepare_fact_target"),
     ("DIMENSION TRANSFORMATION", "src.dimension.transform_dimension"),
     ("FACT TRANSFORMATION", "src.fact.transform_fact"),
     ("DATA WAREHOUSE VALIDATION", "src.validation.datawarehouse_validation"),

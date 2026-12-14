@@ -238,12 +238,13 @@ def create_spark_session():
     spark = (
         SparkSession.builder
         .appName(SPARK_APP_NAME)
-        .master("local[*]")
+        .master("local[2]")
         .config("spark.jars", jdbc_jar_path)
         .config("spark.driver.extraClassPath", jdbc_jar_path)
         .config("spark.sql.shuffle.partitions", "8")
         .config("spark.pyspark.python", python_path)
         .config("spark.pyspark.driver.python", python_path)
+        .config("spark.python.worker.reuse", "true")
         .getOrCreate()
     )
 
@@ -890,28 +891,68 @@ def export_dqc_report(
     df_dqc_issues: DataFrame,
     df_dqc_record_issues: DataFrame,
 ):
-    """Mengekspor empat sheet ringkasan lama dan satu sheet record-level."""
+    """Mengekspor hasil DQC ke dalam lima sheet Excel."""
 
     DQC_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
 
-    with pd.ExcelWriter(DQC_REPORT_PATH, engine="openpyxl") as writer:
-        df_dqc_summary.toPandas().to_excel(
-            writer, sheet_name="Overall Summary", index=False
-        )
-        df_dqc_summary_by_type.toPandas().to_excel(
-            writer, sheet_name="Summary by Check", index=False
-        )
-        df_dqc_detail.toPandas().to_excel(
-            writer, sheet_name="DQC Detail", index=False
-        )
-        df_dqc_issues.toPandas().to_excel(
-            writer, sheet_name="DQC Issues", index=False
-        )
-        df_dqc_record_issues.toPandas().to_excel(
-            writer, sheet_name="DQC Record Issues", index=False
+    logger.info("Starting DQC report export.")
+
+    # Konversi DataFrame kecil menjadi Pandas.
+    # Coalesce mengurangi jumlah partisi menjadi satu.
+    pdf_summary = df_dqc_summary.coalesce(1).toPandas()
+
+    pdf_summary_by_type = (
+        df_dqc_summary_by_type.coalesce(1).toPandas()
+    )
+
+    pdf_detail = df_dqc_detail.coalesce(1).toPandas()
+
+    pdf_issues = df_dqc_issues.coalesce(1).toPandas()
+
+    pdf_record_issues = (
+        df_dqc_record_issues.coalesce(1).toPandas()
+    )
+
+    # Export ke Excel
+    with pd.ExcelWriter(
+        DQC_REPORT_PATH,
+        engine="openpyxl",
+    ) as writer:
+
+        pdf_summary.to_excel(
+            writer,
+            sheet_name="Overall Summary",
+            index=False,
         )
 
-    logger.info("DQC report exported to: %s", DQC_REPORT_PATH)
+        pdf_summary_by_type.to_excel(
+            writer,
+            sheet_name="Summary by Check",
+            index=False,
+        )
+
+        pdf_detail.to_excel(
+            writer,
+            sheet_name="DQC Detail",
+            index=False,
+        )
+
+        pdf_issues.to_excel(
+            writer,
+            sheet_name="DQC Issues",
+            index=False,
+        )
+
+        pdf_record_issues.to_excel(
+            writer,
+            sheet_name="DQC Record Issues",
+            index=False,
+        )
+
+    logger.info(
+        "DQC report exported successfully: %s",
+        DQC_REPORT_PATH,
+    )
 
 
 # ==========================================================
