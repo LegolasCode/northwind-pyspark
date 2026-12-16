@@ -200,10 +200,39 @@ TEST_DIR = PROJECT_ROOT / "tests"
 # 7. SPARK CONFIGURATION
 # ============================================================
 
-SPARK_APP_NAME = "Northwind_PySpark_DataWarehouse"
+SPARK_APP_NAME = get_env(
+    "SPARK_APP_NAME",
+    "Northwind_PySpark_DataWarehouse",
+)
+
+# Pilihan mode: LOCAL atau STANDALONE.
+SPARK_MODE = get_env("SPARK_MODE", "LOCAL").strip().upper()
+
+# Alamat Spark Master untuk mode Standalone.
+SPARK_MASTER_URL = get_env(
+    "SPARK_MASTER_URL",
+    "spark://192.168.56.1:7077",
+).strip()
+
+# Driver berjalan pada komputer yang menjalankan proses Python (client mode).
+SPARK_DRIVER_HOST = get_env(
+    "SPARK_DRIVER_HOST",
+    "192.168.56.1",
+).strip()
+SPARK_DRIVER_BIND_ADDRESS = get_env(
+    "SPARK_DRIVER_BIND_ADDRESS",
+    "0.0.0.0",
+).strip()
+
+# Batas resource aplikasi. Sesuaikan dengan kapasitas Worker.
+SPARK_EXECUTOR_CORES = int(get_env("SPARK_EXECUTOR_CORES", "1"))
+SPARK_EXECUTOR_MEMORY = get_env("SPARK_EXECUTOR_MEMORY", "1g").strip()
+SPARK_MAX_CORES = int(get_env("SPARK_MAX_CORES", "2"))
+SPARK_SHUFFLE_PARTITIONS = int(
+    get_env("SPARK_SHUFFLE_PARTITIONS", "8")
+)
 
 SPARK_JARS = str(JDBC_JAR)
-
 SPARK_DRIVER_EXTRA_CLASSPATH = str(JDBC_JAR)
 
 
@@ -320,6 +349,13 @@ def show_project_config():
 
     print("\nPROJECT PATHS")
     print(f"JDBC Driver        : {JDBC_JAR}")
+    print("\nSPARK CONFIGURATION")
+    print(f"Spark Mode         : {SPARK_MODE}")
+    print(f"Spark Master       : {SPARK_MASTER_URL if SPARK_MODE == 'STANDALONE' else 'local[*]'}")
+    print(f"Driver Host        : {SPARK_DRIVER_HOST}")
+    print(f"Executor Cores     : {SPARK_EXECUTOR_CORES}")
+    print(f"Executor Memory    : {SPARK_EXECUTOR_MEMORY}")
+    print(f"Maximum Cores      : {SPARK_MAX_CORES}")
     print(f"Curated Path       : {CURATED_PATH}")
     print(f"DQC Report         : {DQC_REPORT_PATH}")
     print(f"Log Directory      : {LOG_DIR}")

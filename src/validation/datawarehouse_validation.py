@@ -27,6 +27,7 @@ from config.settings import (
     get_jdbc_properties,
 )
 
+from config.spark_config import get_spark_session
 from config.logging_config import get_logger
 
 
@@ -96,18 +97,17 @@ logger = setup_logger()
 
 
 def create_spark_session() -> SparkSession:
-    jar_path = Path(JDBC_JAR).resolve()
-    if not jar_path.exists():
-        raise FileNotFoundError(f"Oracle JDBC driver tidak ditemukan: {jar_path}")
+    """Membuat SparkSession fact transformation melalui factory terpusat."""
 
-    spark = (
-        SparkSession.builder
-        .appName(f"{SPARK_APP_NAME}_DataWarehouseValidation")
-        .config("spark.jars", str(jar_path))
-        .config("spark.driver.extraClassPath", str(jar_path))
-        .getOrCreate()
+    spark = get_spark_session(app_name="Northwind_Data_Validation")
+
+    logger.info(
+        "SparkSession initialized for transformation | master: %s | "
+        "application ID: %s",
+        spark.sparkContext.master,
+        spark.sparkContext.applicationId,
     )
-    spark.sparkContext.setLogLevel("WARN")
+
     return spark
 
 

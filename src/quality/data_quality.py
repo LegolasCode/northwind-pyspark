@@ -37,6 +37,7 @@ from config.settings import (
     get_jdbc_properties,
 )
 
+from config.spark_config import get_spark_session
 from config.logging_config import get_logger
 
 
@@ -223,34 +224,16 @@ def validate_dqc_config():
 # 7. SPARK SESSION
 # ==========================================================
 
-def create_spark_session():
-    """Membuat SparkSession untuk DQC."""
+def create_spark_session() -> SparkSession:
+    """Membuat SparkSession DQC melalui factory konfigurasi terpusat."""
 
-    import os
-    import sys
+    spark = get_spark_session(app_name="Northwind_Data_Quality")
 
-    python_path = sys.executable
-    jdbc_jar_path = str(JDBC_JAR)
-
-    os.environ["PYSPARK_PYTHON"] = python_path
-    os.environ["PYSPARK_DRIVER_PYTHON"] = python_path
-
-    spark = (
-        SparkSession.builder
-        .appName(SPARK_APP_NAME)
-        .master("local[2]")
-        .config("spark.jars", jdbc_jar_path)
-        .config("spark.driver.extraClassPath", jdbc_jar_path)
-        .config("spark.sql.shuffle.partitions", "8")
-        .config("spark.pyspark.python", python_path)
-        .config("spark.pyspark.driver.python", python_path)
-        .config("spark.python.worker.reuse", "true")
-        .getOrCreate()
+    logger.info(
+        "SparkSession initialized for DQC | master: %s | application ID: %s",
+        spark.sparkContext.master,
+        spark.sparkContext.applicationId,
     )
-
-    spark.sparkContext.setLogLevel("WARN")
-
-    logger.info("SparkSession initialized for DQC.")
 
     return spark
 
