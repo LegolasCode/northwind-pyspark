@@ -2,7 +2,8 @@ pyspark==4.3.0
 jupyter
 ipykernel
 oracledb
-pandas
+pandas==2.2.3
+pyarrow==18.1.0
 matplotlib
 python-dotenv
 openpyxl
