@@ -26,7 +26,7 @@ Data Warehouse menggunakan pendekatan **dimensional modeling dengan Star Schema*
 | Technology | Purpose |
 |---|---|
 | Python 3.11 | Bahasa pemrograman |
-| Apache Spark 3.5.6 / PySpark | Pemrosesan dan transformasi data |
+| Apache Spark 4.3.0 / PySpark 4.3.0 | Pemrosesan dan transformasi data menggunakan Spark Standalone |
 | Oracle Database | Staging dan Data Warehouse |
 | Oracle JDBC Driver (`ojdbc11.jar`) | Koneksi Spark ke Oracle |
 | Jupyter Notebook | Eksplorasi, pengembangan, dan pengujian ETL |
@@ -36,7 +36,7 @@ Data Warehouse menggunakan pendekatan **dimensional modeling dengan Star Schema*
 | SQL Developer | Administrasi dan pemeriksaan Oracle Database |
 | Windows Task Scheduler | Opsi penjadwalan pipeline di lingkungan Windows |
 
-Versi Python dan PySpark di atas merupakan versi lingkungan proyek saat dokumentasi ini diperbarui.
+Versi Python dan PySpark di atas merupakan versi lingkungan proyek saat dokumentasi ini diperbarui. Lingkungan pengujian menggunakan Java 17 dan distribusi Spark `spark-4.3.0-bin-hadoop3`.
 
 ---
 
@@ -48,30 +48,30 @@ Pipeline memisahkan data ke dalam tiga lapisan penyimpanan utama:
 2. **Curated** — data yang telah dibersihkan dan disimpan sebagai Parquet.
 3. **Data Warehouse** — tabel dimensi dan fakta untuk kebutuhan analitik.
 
-### High-Level ETL Architecture
+### High-Level ETL Data Architecture
 
 ```text
                   NORTHWIND DATABASE
-                          |
-                          v
+                         |
+                         v
                       EXTRACTION
-                          |
-                          v
+                         |
+                         v
                  ORACLE STAGING SCHEMA
                       MG_STAGING
-                          |
-                          v
+                         |
+                         v
                  STAGING DATA QUALITY
-                          |
-                          v
+                         |
+                         v
                 DATA TRANSFORMATION
                        PySpark
-                          |
+                         |
                     Cleaning / Trim
-                          |
-                          v
+                         |
+                         v
                  CURATED DATA (PARQUET)
-                          |
+                         |
                  +--------+--------+
                  |                 |
                  v                 v
@@ -81,17 +81,59 @@ Pipeline memisahkan data ke dalam tiga lapisan penyimpanan utama:
            DIMENSION TABLES <------+
                  |                 |
                  +--------+--------+
-                          |
-                          v
+                         |
+                         v
                  ORACLE DATA WAREHOUSE
                    MG_DATAWAREHOUSE
-                          |
-                          v
+                         |
+                         v
                DATA WAREHOUSE VALIDATION
-                          |
-                          v
+                         |
+                         v
                 VALIDATED ANALYTICAL DATA
 ```
+
+### Spark Standalone Cluster Architecture
+
+Pemrosesan PySpark pada proyek ini dikonfigurasi menggunakan **Spark Standalone**. Spark Master mengelola resource cluster, sedangkan Spark Worker menyediakan resource komputasi tempat Executor dijalankan.
+
+```text
+                 PYTHON ETL MODULE / DRIVER
+                           |
+                           v
+                     SPARK MASTER
+                  (resource allocation)
+                           |
+                 +---------+---------+
+                 |                   |
+                 v                   v
+           SPARK WORKER 1      SPARK WORKER 2
+             Executor            Executor
+             Task execution      Task execution
+                 |                   |
+                 +---------+---------+
+                           |
+                           v
+              ORACLE / SHARED DATA STORAGE
+```
+
+Komponen utamanya:
+
+| Component | Responsibility |
+|---|---|
+| Spark Master | Menerima registrasi Worker dan mengelola alokasi resource untuk aplikasi Spark. Master tidak menjalankan task transformasi. |
+| Spark Worker | Menyediakan CPU dan memori pada node cluster serta menjalankan proses Executor. |
+| Driver | Menjalankan program PySpark, membentuk rencana eksekusi, dan mengoordinasikan Spark Application. |
+| Executor | Proses pada Worker yang mengeksekusi task dan menyimpan data sementara sesuai kebutuhan aplikasi. |
+| Task | Unit pekerjaan yang dijadwalkan untuk memproses satu partisi pada suatu stage. |
+
+Spark membagi pekerjaan DataFrame/RDD menjadi stage dan task. Driver melalui scheduler menjadwalkan task ke Executor yang tersedia. Pembagian task dilakukan otomatis oleh Spark berdasarkan partisi, operasi, dependensi, dan resource. Data Engineer dapat memengaruhi paralelisme melalui jumlah partisi dan konfigurasi resource.
+
+**Jumlah Worker tidak sama dengan jumlah modul ETL.** Satu Spark Application dapat menggunakan Executor dari beberapa Worker sekaligus. Sebaliknya, beberapa modul yang dijalankan sebagai proses Python terpisah dapat membuat Spark Application masing-masing dan meminta resource dari Master yang sama.
+
+Worker dapat berjalan pada mesin yang sama dengan Master untuk pengujian, atau pada beberapa server fisik untuk membentuk cluster lintas mesin. Untuk cluster multi-node, seluruh node harus memiliki konektivitas jaringan dan akses ke sumber/tujuan data. Direktori lokal `data/curated/northwind/` tidak otomatis tersedia pada komputer lain. Gunakan shared storage atau distributed storage yang dapat diakses semua node jika Parquet akan dibaca lintas mesin.
+
+Arsitektur Spark mengatur komputasi, sedangkan urutan extraction, DQC, transformation, dimension, fact, dan validation tetap diatur oleh pipeline runner.
 
 ### Database schemas
 
@@ -344,6 +386,7 @@ NORTHWIND_PYSPARK_DWH/
 |   +-- __init__.py
 |   +-- settings.py
 |   +-- logging_config.py
+|   +-- spark_config.py
 |
 +-- data/
 |   +-- curated/
@@ -427,6 +470,70 @@ DW_PASSWORD=your_dw_password
 ```
 
 Gunakan nilai aktual di lingkungan lokal. Jangan menuliskan password asli ke README, notebook, atau source code.
+
+### Spark Standalone configuration
+
+SparkSession untuk modul yang membutuhkan Spark dibuat melalui factory terpusat:
+
+```python
+from config.spark_config import get_spark_session
+
+spark = get_spark_session(app_name="Northwind_Data_Transformation")
+```
+
+Factory tersebut membaca konfigurasi Spark dari environment sehingga mode eksekusi tidak perlu ditulis ulang pada setiap modul. Modul yang hanya menjalankan operasi SQL/database dan tidak menggunakan Spark tidak perlu membuat SparkSession.
+
+Contoh konfigurasi `.env` untuk Spark Standalone (sesuaikan alamat IP, resource, dan nama variabel dengan lingkungan aktual):
+
+```dotenv
+SPARK_MODE=STANDALONE
+SPARK_MASTER_URL=spark://192.168.56.1:7077
+SPARK_DRIVER_HOST=192.168.56.1
+SPARK_DRIVER_BIND_ADDRESS=0.0.0.0
+SPARK_EXECUTOR_CORES=1
+SPARK_EXECUTOR_MEMORY=1g
+SPARK_MAX_CORES=4
+SPARK_SHUFFLE_PARTITIONS=8
+SPARK_APP_NAME=Northwind_PySpark_DataWarehouse
+```
+
+Keterangan:
+
+| Variable | Fungsi |
+|---|---|
+| `SPARK_MODE` | Memilih mode eksekusi, misalnya `LOCAL` atau `STANDALONE`. |
+| `SPARK_MASTER_URL` | URL Spark Master, misalnya `spark://<master-host>:7077`. |
+| `SPARK_DRIVER_HOST` | Alamat IP/hostname Driver yang dapat dijangkau Worker. |
+| `SPARK_DRIVER_BIND_ADDRESS` | Interface tempat Driver melakukan bind. |
+| `SPARK_EXECUTOR_CORES` | Jumlah core per Executor. |
+| `SPARK_EXECUTOR_MEMORY` | Alokasi memori per Executor. |
+| `SPARK_MAX_CORES` | Batas total core yang dapat digunakan aplikasi pada Standalone. |
+| `SPARK_SHUFFLE_PARTITIONS` | Jumlah partisi default untuk operasi shuffle SQL/DataFrame. |
+| `SPARK_APP_NAME` | Nama default aplikasi Spark. |
+
+Alamat `192.168.56.1` di atas merupakan contoh dari lingkungan pengujian, bukan alamat universal. Ganti dengan alamat Master yang benar dan dapat dijangkau dari Driver/Worker. `SPARK_MAX_CORES` harus disesuaikan dengan total kapasitas Worker dan kebutuhan aplikasi. Menambah Worker saja tidak menambah core yang dapat dipakai aplikasi apabila batas ini tetap lebih rendah.
+
+Untuk mode Local, ubah `SPARK_MODE=LOCAL` sesuai dukungan `config.spark_config`. Periksa file `spark_config.py` sebagai sumber kebenaran untuk nama environment variable dan properti Spark yang benar-benar diterapkan.
+
+### Menjalankan Spark Standalone
+
+Pada mesin Master, jalankan dari direktori instalasi Spark:
+
+```powershell
+Set-Location C:\spark\spark-4.3.0-bin-hadoop3
+.\bin\spark-class.cmd org.apache.spark.deploy.master.Master --host <MASTER_IP> --port 7077 --webui-port 8080
+```
+
+Pada setiap mesin Worker:
+
+```powershell
+Set-Location C:\spark\spark-4.3.0-bin-hadoop3
+.\bin\spark-class.cmd org.apache.spark.deploy.worker.Worker spark://<MASTER_IP>:7077 --host <WORKER_IP> --port 7078 --webui-port 8081 --cores 2 --memory 2g
+```
+
+Sesuaikan alamat IP, port, cores, dan memory dengan lingkungan aktual. Jika beberapa Worker berjalan pada mesin yang sama, gunakan port Worker dan Web UI yang berbeda. Periksa log startup dan Spark Master Web UI untuk memastikan Worker berstatus `ALIVE`.
+
+Master mengelola resource cluster, tetapi Driver tetap mengoordinasikan setiap Spark Application. Pada deployment client mode, Driver berjalan pada mesin yang mengirimkan aplikasi; karena itu alamat Driver dan port komunikasinya harus dapat dijangkau oleh Worker. Pastikan firewall mengizinkan komunikasi Spark dan koneksi JDBC/Oracle yang diperlukan.
 
 ### Oracle JDBC
 
@@ -556,7 +663,29 @@ Output penting proyek:
 
 ---
 
-## 11. Data Refresh and Operational Considerations
+## 11. Spark Standalone Operations and Monitoring
+
+Spark Master Web UI secara default menggunakan port `8080`, kecuali port tersebut sudah digunakan atau konfigurasi memilih port lain. Worker Web UI menggunakan port yang ditentukan saat Worker dijalankan.
+
+Gunakan Master Web UI untuk memeriksa:
+- Status Worker (`ALIVE` atau tidak).
+- Total resource CPU dan memori yang tersedia.
+- Spark Applications yang sedang berjalan atau telah selesai.
+- Executor yang dialokasikan untuk aplikasi.
+
+Spark Application UI (umumnya port `4040` pada mesin Driver) digunakan untuk memeriksa Jobs, Stages, Tasks, Executors, dan Storage. Port ini tersedia selama aplikasi aktif, kecuali event logging dan History Server dikonfigurasi.
+
+Untuk troubleshooting performa, bandingkan jumlah partisi, jumlah task, durasi stage, executor cores, dan waktu setiap modul ETL. Jumlah Worker yang lebih banyak tidak selalu membuat pipeline lebih cepat. Workload kecil, operasi yang menunggu Oracle/JDBC, shuffle, disk I/O, dan overhead jaringan dapat membatasi manfaat paralelisme.
+
+### Cluster deployment notes
+
+- Untuk pengujian, Master dan Worker boleh berjalan pada satu komputer.
+- Untuk cluster multi-node, jalankan Master pada host yang stabil dan Worker pada mesin komputasi yang terhubung melalui jaringan.
+- Jangan menganggap direktori lokal `data/curated/northwind/` otomatis dapat diakses dari semua Worker. Pada deployment multi-node, gunakan shared storage/distributed storage atau lokasi data yang dapat diakses semua node.
+- Hindari menjalankan dua proses Full Refresh secara bersamaan pada target database yang sama.
+- Driver harus dapat berkomunikasi dengan Executor. Mengatur `SPARK_DRIVER_HOST` saja tidak menggantikan konfigurasi firewall dan routing jaringan.
+
+## 12. Data Refresh and Operational Considerations
 
 Implementasi pipeline menggunakan pendekatan Full Refresh pada proses extraction dan loading yang dikonfigurasi untuk refresh. Karena itu, pipeline harus dijalankan dengan memperhatikan urutan dan kondisi tabel target.
 
@@ -575,7 +704,13 @@ Full Refresh mengulang pemuatan data dan tidak sama dengan incremental load. Pip
 
 ---
 
-## 12. Validation Baseline
+## Benchmark Observation
+
+Pada salah satu pengujian terbaru, Spark Local membutuhkan 21 menit 30 detik, sedangkan Spark Standalone dengan dua Worker membutuhkan 19 menit 8 detik. Hasil tersebut menunjukkan selisih 2 menit 22 detik atau sekitar 11% lebih cepat pada pengujian tersebut.
+
+Angka ini merupakan observasi pengujian, bukan jaminan performa atau benchmark terkontrol. Hasil dapat dipengaruhi konfigurasi core, memori, partisi, kondisi Oracle, cache, disk, jaringan, dan beban mesin. Lakukan beberapa pengulangan dengan konfigurasi setara dan bandingkan median durasi total maupun durasi setiap modul sebelum menarik kesimpulan performa.
+
+## 13. Validation Baseline
 
 Pada salah satu eksekusi yang berhasil, jumlah data yang teramati adalah:
 
@@ -603,7 +738,7 @@ Validasi fact yang pernah berhasil menunjukkan 2.155 baris fact sesuai jumlah de
 
 ---
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 | Gejala | Kemungkinan penyebab | Tindakan |
 |---|---|---|
@@ -613,11 +748,15 @@ Validasi fact yang pernah berhasil menunjukkan 2.155 baris fact sesuai jumlah de
 | Oracle connection gagal | Host, port, service, kredensial, atau akses jaringan salah | Periksa `.env`, konektivitas Oracle, dan hak akses schema |
 | DQC Excel `PermissionError` | Workbook sedang dibuka atau dikunci proses lain | Tutup Excel/workbook, periksa atribut read-only dan izin folder, lalu jalankan ulang |
 | Pipeline berhenti setelah satu modul gagal | Perilaku fail-fast runner | Perbaiki error modul yang gagal; jalankan ulang pipeline dari awal |
+| Worker tidak muncul sebagai `ALIVE` | Master URL, IP, port, firewall, atau jaringan tidak sesuai | Periksa alamat Master pada perintah Worker, konektivitas jaringan, port, firewall, dan log Worker |
+| Driver tidak dapat berkomunikasi dengan Executor | Driver host/bind address atau firewall tidak sesuai | Pastikan alamat Driver dapat dijangkau Worker dan port komunikasi Spark diizinkan |
+| Aplikasi tidak memperoleh seluruh core yang tersedia | `SPARK_MAX_CORES` atau resource Worker terlalu kecil/sedang digunakan aplikasi lain | Periksa Master UI dan sesuaikan batas core dengan kapasitas cluster |
+| Parquet tidak dapat dibaca dari Worker lain | Data hanya berada pada filesystem lokal salah satu mesin | Gunakan shared storage/distributed storage atau lokasi data yang dapat diakses semua node |
 | Spark gagal saat shutdown atau membersihkan file sementara | File JAR atau file sementara masih digunakan proses JVM/Windows | Pastikan SparkSession berhenti dan tidak ada proses Python/JVM lama yang masih berjalan |
 
 ---
 
-## 14. Current Project Status
+## 15. Current Project Status
 
 Status dokumentasi berdasarkan implementasi dan pengujian yang telah dilakukan selama pengembangan:
 
@@ -640,7 +779,7 @@ Keberhasilan menjalankan modul atau runner tidak menggantikan pemeriksaan hasil 
 
 ---
 
-## 15. Future Improvements
+## 16. Future Improvements
 
 Pengembangan berikutnya dapat difokuskan pada:
 
@@ -655,11 +794,12 @@ Pengembangan berikutnya dapat difokuskan pada:
 
 ---
 
-## 16. Project Notes
+## 17. Project Notes
 
 - Data sumber: Northwind Database.
 - Database staging dan Data Warehouse: Oracle Database.
-- Processing engine: Apache Spark 3.5.6 / PySpark.
+- Processing engine: Apache Spark 4.3.0 / PySpark 4.3.0.
+- Java runtime: Java 17.
 - Python runtime: Python 3.11.
 - Curated storage: Parquet.
 - Data Warehouse model: Star Schema.
@@ -668,6 +808,8 @@ Pengembangan berikutnya dapat difokuskan pada:
 - Dimension strategy: SCD Type 1.
 - Fact grain: satu baris per order detail.
 - ETL execution: modul Python melalui `run_pipeline.py`.
+- Spark deployment: Spark Standalone dengan Master dan satu atau lebih Worker.
+- SparkSession: dibuat melalui factory terpusat `config.spark_config.get_spark_session` pada modul yang membutuhkan Spark.
 - Logging utama: `logs/northwind_etl.log`.
 - Kredensial database harus dikelola melalui environment variables dan tidak boleh disimpan di repository.
 
@@ -675,7 +817,7 @@ Pengembangan berikutnya dapat difokuskan pada:
 
 **Project:** Northwind ETL Data Warehouse Using PySpark  
 **Database:** Oracle Database  
-**Processing Engine:** Apache Spark 3.5.6  
+**Processing Engine:** Apache Spark 4.3.0 / PySpark 4.3.0  
 **Programming Language:** Python 3.11  
 **Architecture:** ETL Pipeline and Star Schema Data Warehouse  
 **Execution:** Python modules orchestrated by `run_pipeline.py`
